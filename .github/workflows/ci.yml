@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: pytest / ${{ matrix.os }} / py${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.11", "3.12"]
+        exclude:
+          # the desktop shell is Windows-first; keep Linux to the core engine
+          - os: ubuntu-latest
+            python: "3.11"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+
+      - name: Install dependencies / 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Syntax check / 语法自检
+        run: python -m compileall -q portpulse tests
+
+      - name: Run tests / 运行测试
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PORTPULSE_HOME: ${{ runner.temp }}/portpulse-home
+        run: python -m pytest -q
+
+      - name: Check i18n catalogue / 校验翻译完整性
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PORTPULSE_HOME: ${{ runner.temp }}/portpulse-home
+        run: python -m pytest tests/test_i18n.py -q
+
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff
+      - run: ruff check portpulse tests
